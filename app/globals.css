@@ -1,0 +1,151 @@
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface: #f8fafd;
+  --surface-container: #ffffff;
+  --surface-container-high: #eef3fc;
+  --surface-variant: #e4ebf7;
+  --outline: #dce3ef;
+  --on-surface: #1a1c1e;
+  --on-surface-muted: #5a6069;
+  --gemini-blue: #1a73e8;
+  --gemini-accent: #7c5dfa;
+  --background: var(--surface);
+  --foreground: var(--on-surface);
+}
+
+.dark {
+  --surface: #111315;
+  --surface-container: #1a1c20;
+  --surface-container-high: #23262c;
+  --surface-variant: #2b2e36;
+  --outline: #2f323a;
+  --on-surface: #f1f3f4;
+  --on-surface-muted: #9aa0a6;
+  --gemini-blue: #8ab4f8;
+  --gemini-accent: #b89eff;
+  --background: var(--surface);
+  --foreground: var(--on-surface);
+}
+
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--on-surface);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 7rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--surface);
+  color: var(--on-surface);
+  font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---- Lenis smooth scrolling ---- */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@layer base {
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+  :focus-visible {
+    outline: 2px solid var(--gemini-blue);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ---- Material 3 & Gemini Sparkle Utilities ---- */
+.gemini-gradient-text {
+  background: linear-gradient(135deg, #4285f4 0%, #8b68f4 45%, #d96570 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .gemini-gradient-text {
+  background: linear-gradient(135deg, #8ab4f8 0%, #b89eff 48%, #f28b82 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gemini-gradient-bg {
+  background: linear-gradient(135deg, #1a73e8 0%, #6c5ce7 55%, #b856b8 100%);
+}
+
+.gemini-pill-glow {
+  box-shadow: 0 10px 30px -8px rgba(26, 115, 232, 0.38);
+}
+
+.m3-card {
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: 1.75rem;
+}
+
+.m3-tonal-card {
+  background-color: var(--surface-container-high);
+  border: 1px solid var(--outline);
+  border-radius: 1.75rem;
+}
