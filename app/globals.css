@@ -1,38 +1,60 @@
 @import "tailwindcss";
 @config "../tailwind.config.ts";
 
-@custom-variant dark (&:where(.dark, .dark *)); 
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #FFFFFF;
-  --foreground: #000000;
+  --surface: #f8fafd;
+  --surface-container: #ffffff;
+  --surface-container-high: #eef3fc;
+  --surface-variant: #e4ebf7;
+  --outline: #dce3ef;
+  --on-surface: #1a1c1e;
+  --on-surface-muted: #5a6069;
+  --gemini-blue: #1a73e8;
+  --gemini-accent: #7c5dfa;
+  --background: var(--surface);
+  --foreground: var(--on-surface);
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #FFFFFF;
+  --surface: #111315;
+  --surface-container: #1a1c20;
+  --surface-container-high: #23262c;
+  --surface-variant: #2b2e36;
+  --outline: #2f323a;
+  --on-surface: #f1f3f4;
+  --on-surface-muted: #9aa0a6;
+  --gemini-blue: #8ab4f8;
+  --gemini-accent: #b89eff;
+  --background: var(--surface);
+  --foreground: var(--on-surface);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--surface);
+  --color-foreground: var(--on-surface);
 }
 
-/* Smooth scrolling must be on <html> (it does nothing on <body>).
-   scroll-padding-top keeps section titles clear of the fixed nav bar. */
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 7rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: 'Inter', sans-serif;
+  background: var(--surface);
+  color: var(--on-surface);
+  font-family: var(--font-sans), "Inter", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* ---- Lenis (inertia scrolling) required styles ---- */
+/* ---- Lenis smooth scrolling ---- */
 html.lenis,
 html.lenis body {
   height: auto;
@@ -50,21 +72,6 @@ html.lenis body {
   pointer-events: none;
 }
 
-/* ---- Adaptive layout helpers ---- */
-html {
-  /* stop iOS from inflating text in landscape */
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-body {
-  overflow-x: hidden;
-  /* keep content clear of notches and home indicators */
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Touch screens: bigger tap targets, and never zoom the page when a field is focused (iOS zooms below 16px) */
 @media (pointer: coarse) {
   .touch-target {
     min-width: 44px;
@@ -77,15 +84,6 @@ body {
   }
 }
 
-/* Mouse / trackpad only: hover effects. On touch they would "stick" after a tap. */
-@media (hover: none) {
-  .hover-only {
-    display: none !important;
-  }
-}
-
-/* ---- Click feedback for every button, without touching existing styles ----
-   Kept inside @layer base so any Tailwind class on a button still wins. */
 @layer base {
   button,
   a {
@@ -97,15 +95,14 @@ body {
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   button:not(:disabled):active {
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
   :focus-visible {
-    outline: 2px solid #0022ff;
-    outline-offset: 3px;
+    outline: 2px solid var(--gemini-blue);
+    outline-offset: 2px;
   }
 }
 
-/* Respect users who ask their system for less motion */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -114,132 +111,41 @@ body {
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 
-/* =====================  PRO / GOLD STYLES  ===================== */
-:root {
-  --gold-1: #f7e08a;
-  --gold-2: #e8b923;
-  --gold-3: #b8860b;
-  --gold-4: #8a6508;
+/* ---- Material 3 & Gemini Sparkle Utilities ---- */
+.gemini-gradient-text {
+  background: linear-gradient(135deg, #4285f4 0%, #8b68f4 45%, #d96570 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-/* Gold CTA button with a glowing stroke that travels around the border */
-@property --gold-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-.gold-glow-btn {
-  position: relative;
-  isolation: isolate;
-  background: linear-gradient(135deg, #e8b923 0%, #c9971c 50%, #a97a0e 100%);
-  color: #fff;
-  border-radius: 9999px;
-  box-shadow: 0 8px 24px rgba(201, 151, 28, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-/* the moving stroke */
-.gold-glow-btn::before {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  padding: 2px;
-  background: conic-gradient(from var(--gold-angle), transparent 0deg, transparent 250deg, #fff6c8 300deg, #ffffff 330deg, transparent 360deg);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: gold-spin 2.6s linear infinite;
-  pointer-events: none;
-  z-index: 1;
-}
-/* soft glow that follows the stroke */
-.gold-glow-btn::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  background: conic-gradient(from var(--gold-angle), transparent 0deg, transparent 260deg, rgba(255, 224, 120, 0.9) 320deg, transparent 360deg);
-  filter: blur(9px);
-  opacity: 0.7;
-  animation: gold-spin 2.6s linear infinite;
-  pointer-events: none;
-  z-index: -1;
-}
-@keyframes gold-spin {
-  to {
-    --gold-angle: 360deg;
-  }
+.dark .gemini-gradient-text {
+  background: linear-gradient(135deg, #8ab4f8 0%, #b89eff 48%, #f28b82 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-/* Shiny gold card */
-.gold-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: 1.5rem;
-  color: #2b1d00;
-  background: linear-gradient(135deg, #fff1b8 0%, #f2c94c 28%, #d4a017 55%, #f7e08a 80%, #c9971c 100%);
-  border: 1px solid rgba(255, 244, 190, 0.9);
-  box-shadow: 0 10px 30px rgba(184, 134, 11, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-}
-.gold-card::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -60%;
-  width: 40%;
-  height: 200%;
-  transform: rotate(20deg);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-  animation: gold-shine 3.6s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes gold-shine {
-  0% {
-    left: -60%;
-  }
-  60%,
-  100% {
-    left: 140%;
-  }
+.gemini-gradient-bg {
+  background: linear-gradient(135deg, #1a73e8 0%, #6c5ce7 55%, #b856b8 100%);
 }
 
-/* Seamless, endlessly rotating row of cards (content is rendered twice, so -50% loops perfectly) */
-.gold-marquee {
-  display: flex;
-  width: max-content;
-  gap: 1.25rem;
-  animation: gold-marquee 38s linear infinite;
-}
-.gold-marquee-wrap:hover .gold-marquee {
-  animation-play-state: paused;
-}
-@keyframes gold-marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(calc(-50% - 0.625rem));
-  }
+.gemini-pill-glow {
+  box-shadow: 0 10px 30px -8px rgba(26, 115, 232, 0.38);
 }
 
-/* Small gold "PRO" tag */
-.pro-tag {
-  background: linear-gradient(135deg, #f7e08a, #d4a017 60%, #a97a0e);
-  color: #3a2800;
-  box-shadow: 0 2px 8px rgba(201, 151, 28, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+.m3-card {
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: 1.75rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gold-glow-btn::before,
-  .gold-glow-btn::after,
-  .gold-card::after,
-  .gold-marquee {
-    animation: none !important;
-  }
-  .gold-marquee-wrap {
-    overflow-x: auto;
-  }
+.m3-tonal-card {
+  background-color: var(--surface-container-high);
+  border: 1px solid var(--outline);
+  border-radius: 1.75rem;
 }

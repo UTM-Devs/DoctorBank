@@ -1,235 +1,175 @@
 "use client";
 
-import React, { useRef, useState, useEffect } from "react";
-import {
-  motion,
-  useMotionValue,
-  useAnimationFrame,
-  useInView,
-  PanInfo,
-} from "framer-motion";
+import React, { useState } from "react";
+import Image from "next/image";
+import { motion, type Variants } from "framer-motion";
 import Reveal from "./Reveal";
+import { DoctorBankLogo } from "./GeminiBankLogo";
 
 interface TeamMember {
   name: string;
   role: string;
+  specialty: string;
   image: string;
   linkedin: string;
 }
 
-const teamMembers: TeamMember[] = [
+const TEAM_MEMBERS: TeamMember[] = [
   {
-    name: "Nethsara",
+    name: "Nethsara Gunathilaka",
     role: "Lead Developer",
-    image: "/nethsaraphoto.jpg",
+    specialty: "Full-Stack Architecture & ADK Integration",
+    image: "/team-nethsara.jpg",
     linkedin: "https://www.linkedin.com/in/dumidu-gunathilaka/",
   },
   {
-    name: "Pasindu",
+    name: "Indunil Kavishka",
     role: "AI Engineer",
-    image: "/pasinduphoto.jpeg",
-    linkedin: "https://www.linkedin.com/in/pasindu-thambugala",
+    specialty: "Gemini Multimodal & Agent Pipelines",
+    image: "/team-pasindu.jpg",
+    linkedin: "https://www.linkedin.com/in/indunil-kavishka",
   },
   {
-    name: "Isuru",
+    name: "Thaksala Madhuwantha",
     role: "UI/UX Designer",
-    image: "/isuruphoto.jpg",
-    linkedin: "https://www.linkedin.com/in/isuru-mihiranga-37043136a",
-  },
-  {
-    name: "Risla",
-    role: "Backend Lead",
-    image: "/rislaphoto.jpeg",
-    linkedin: "https://www.linkedin.com/in/risla-niyas-81346a385",
-  },
-  {
-    name: "Samha",
-    role: "Data Analyst",
-    image: "/samhaphoto.jpeg",
-    linkedin: "https://www.linkedin.com/in/samha-sarook-7b2679369",
+    specialty: "Material 3 & Conversational Experience",
+    image: "/team-isuru.jpg",
+    linkedin: "https://www.linkedin.com/in/thaksalamadhuwantha",
   },
 ];
 
-// Duplicate list 3 times to guarantee smooth infinite looping wrap
-const tripleTeam = [...teamMembers, ...teamMembers, ...teamMembers];
+const gridVariants: Variants = {
+  hidden: {},
+  show: {
+    transition: {
+      staggerChildren: 0.14,
+      delayChildren: 0.1,
+    },
+  },
+};
+
+const cardVariants: Variants = {
+  hidden: { opacity: 0, y: 32, scale: 0.96 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] },
+  },
+};
 
 export default function About() {
-  const [isHovered, setIsHovered] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  
-  // Track continuous offset X position
-  const x = useMotionValue(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  // Stop the marquee loop while it is off-screen so scrolling elsewhere stays smooth
-  const inView = useInView(containerRef, { margin: "200px" });
-
-  const baseSpeed = -0.8; // Auto-scroll speed
-  const velocityRef = useRef(0);
-
-  // Frame Loop for smooth infinite wrap and drag physics
-  useAnimationFrame((_, delta) => {
-    if (!contentRef.current || !inView) return;
-
-    // Width of one single team set
-    const singleSetWidth = contentRef.current.scrollWidth / 3;
-
-    if (!isDragging) {
-      // Apply momentum decay if released after drag
-      velocityRef.current *= 0.95;
-      
-      // Target speed: pause on hover, auto-scroll when idle
-      const targetSpeed = isHovered ? 0 : baseSpeed;
-      const currentSpeed = targetSpeed + velocityRef.current;
-
-      let nextX = x.get() + currentSpeed * (delta / 16);
-
-      // Infinite modulo wrap math
-      if (nextX <= -singleSetWidth) {
-        nextX += singleSetWidth;
-      } else if (nextX > 0) {
-        nextX -= singleSetWidth;
-      }
-
-      x.set(nextX);
-    }
-  });
-
-  const handleDrag = (_: any, info: PanInfo) => {
-    if (!contentRef.current) return;
-    const singleSetWidth = contentRef.current.scrollWidth / 3;
-    
-    let nextX = x.get() + info.delta.x;
-
-    // Dynamic infinite wrap while dragging
-    if (nextX <= -singleSetWidth) {
-      nextX += singleSetWidth;
-    } else if (nextX > 0) {
-      nextX -= singleSetWidth;
-    }
-
-    x.set(nextX);
-    velocityRef.current = info.velocity.x * 0.05;
-  };
-
   return (
-    <section id="about" className="mt-20 md:mt-32 flex flex-col items-center text-center px-4 w-full max-w-7xl mx-auto mb-16 md:mb-24">
-      <Reveal className="flex flex-col items-center">
-      <p className="tracking-[0.4em] text-xs font-bold text-brand-primary dark:text-white uppercase mb-3">
-        ABOUT US
-      </p>
-      
-      <h3 className="text-4xl md:text-5xl font-black text-black dark:text-white tracking-tight mb-4">
-        Meet the Team
-      </h3>
-      
-      <p className="text-gray-500 dark:text-gray-400 italic text-sm font-medium max-w-xl mb-12">
-        "We are Pioneers in Building Intelligence Systems for Financing & Banking."
-      </p>
+    <section
+      id="about"
+      className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 mt-24 md:mt-32 mb-20 relative z-10"
+    >
+      <Reveal className="flex flex-col items-center text-center mb-12">
+        <div className="inline-flex items-center gap-2.5 rounded-full bg-surface-container border border-outline px-4 py-1.5 shadow-sm mb-4">
+          <DoctorBankLogo size={22} />
+          <span className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-brand-primary">
+            About Us
+          </span>
+        </div>
+
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground">
+          Meet the Team Behind{" "}
+          <span className="gemini-gradient-text">Doctor Bank AI</span>
+        </h2>
+
+        <p className="mt-3 text-sm sm:text-base text-brand-muted max-w-2xl leading-relaxed">
+          &ldquo;We are pioneers in building intelligent systems for financing &amp; banking —
+          turning complex paperwork into clear, Gemini-guided conversations.&rdquo;
+        </p>
       </Reveal>
 
-      <Reveal className="w-full" delay={0.15}>
-      {/* 3D Dynamic Marquee Viewport Container */}
-      <div 
-        ref={containerRef}
-        className="relative w-full overflow-hidden py-6 md:py-10 cursor-grab active:cursor-grabbing select-none [perspective:1000px]"
-        onPointerEnter={(e) => e.pointerType === "mouse" && setIsHovered(true)}
-        onPointerLeave={() => setIsHovered(false)}
+      <motion.div
+        variants={gridVariants}
+        initial="hidden"
+        whileInView="show"
+        viewport={{ once: true, amount: 0.18 }}
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 [perspective:1100px]"
       >
-        {/* Left & Right Gradient Blur Fades */}
-        <div className="absolute left-0 top-0 bottom-0 w-16 md:w-32 bg-linear-to-r from-white dark:from-black to-transparent z-20 pointer-events-none" />
-        <div className="absolute right-0 top-0 bottom-0 w-16 md:w-32 bg-linear-to-l from-white dark:from-black to-transparent z-20 pointer-events-none" />
-
-        {/* Dynamic Infinite Moving Track */}
-        <motion.div
-          ref={contentRef}
-          style={{ x }}
-          drag="x"
-          dragConstraints={{ left: -10000, right: 10000 }}
-          dragElastic={0}
-          onDragStart={() => setIsDragging(true)}
-          onDrag={handleDrag}
-          onDragEnd={() => setIsDragging(false)}
-          className="flex gap-4 md:gap-6 w-max touch-pan-y [transform-style:preserve-3d]"
-        >
-          {tripleTeam.map((member, index) => (
-            <TeamCard key={`${member.name}-${index}`} member={member} />
-          ))}
-        </motion.div>
-      </div>
-      </Reveal>
+        {TEAM_MEMBERS.map((member, index) => (
+          <TeamCard key={member.name} member={member} index={index} />
+        ))}
+      </motion.div>
     </section>
   );
 }
 
-// Sub-component for individual 3D Interactive Card
-function TeamCard({ member }: { member: TeamMember }) {
-  const [rotateX, setRotateX] = useState(0);
-  const [rotateY, setRotateY] = useState(0);
+function TeamCard({ member, index }: { member: TeamMember; index: number }) {
+  const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0 });
 
-  const handleMouseMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse") return; // 3D tilt is a mouse-only effect
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const width = rect.width;
-    const height = rect.height;
-
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-
-    const xPct = (mouseX / width) - 0.5;
-    const yPct = (mouseY / height) - 0.5;
-
-    setRotateX(-yPct * 15); // Tilt range
-    setRotateY(xPct * 15);
+    const xPct = (e.clientX - rect.left) / rect.width - 0.5;
+    const yPct = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rotateX: -yPct * 12, rotateY: xPct * 12 });
   };
 
-  const handleMouseLeave = () => {
-    setRotateX(0);
-    setRotateY(0);
-  };
+  const handlePointerLeave = () => setTilt({ rotateX: 0, rotateY: 0 });
 
   return (
     <motion.div
-      onPointerMove={handleMouseMove}
-      onPointerLeave={handleMouseLeave}
-      animate={{ rotateX, rotateY }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className="group relative w-52 md:w-60 shrink-0 bg-white dark:bg-black border border-gray-200 dark:border-gray-800 rounded-3xl p-6 flex flex-col items-center shadow-md hover:shadow-2xl hover:shadow-brand-primary/20 hover:border-brand-primary/50 transition-shadow duration-300 overflow-hidden [transform-style:preserve-3d]"
+      variants={cardVariants}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      animate={{ rotateX: tilt.rotateX, rotateY: tilt.rotateY }}
+      whileHover={{ y: -6 }}
+      transition={{ type: "spring", stiffness: 280, damping: 22 }}
+      className="group relative m3-card p-6 sm:p-7 flex flex-col items-center text-center shadow-lg shadow-black/5 hover:shadow-2xl hover:border-brand-primary/60 transition-colors overflow-hidden [transform-style:preserve-3d]"
     >
-      {/* Soft Ambient Glow on Hover */}
-      <div className="absolute inset-0 bg-linear-to-b from-brand-primary/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+      {/* Subtle animated Gemini glow on hover */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none bg-gradient-to-b from-[#4285f4]/10 via-[#9b72cb]/5 to-transparent"
+      />
 
-      {/* Profile Avatar */}
-      <div className="relative w-24 h-24 rounded-full p-1 bg-linear-to-tr from-brand-primary via-brand-primary to-white shadow-md mb-4 group-hover:scale-105 transition-transform duration-300 [transform:translateZ(20px)]">
-        <div className="w-full h-full rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800">
-          <img 
-            src={member.image} 
-            alt={member.name}
-            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 pointer-events-none"
+      {/* Animated circular portrait frame */}
+      <motion.div
+        animate={{ y: [0, -4, 0] }}
+        transition={{
+          duration: 4 + index * 0.6,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
+        className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full p-1 gemini-gradient-bg shadow-md mb-5 [transform:translateZ(24px)]"
+      >
+        <div className="w-full h-full rounded-full overflow-hidden bg-surface-container">
+          <Image
+            src={member.image}
+            alt={`${member.name} — ${member.role}`}
+            width={280}
+            height={280}
+            className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
           />
         </div>
-      </div>
+      </motion.div>
 
-      {/* Name & Role */}
-      <h4 className="font-bold text-black dark:text-white text-base group-hover:text-brand-primary dark:group-hover:text-white transition-colors duration-300 [transform:translateZ(15px)]">
+      <h3 className="text-xl font-extrabold text-foreground group-hover:text-brand-primary transition-colors [transform:translateZ(18px)]">
         {member.name}
-      </h4>
-      <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-6 [transform:translateZ(10px)]">
+      </h3>
+
+      <span className="mt-1.5 inline-flex items-center rounded-full bg-surface-high border border-outline px-3 py-0.5 text-xs font-bold text-brand-primary [transform:translateZ(14px)]">
         {member.role}
+      </span>
+
+      <p className="mt-3 text-xs sm:text-sm text-brand-muted leading-relaxed mb-6 [transform:translateZ(10px)]">
+        {member.specialty}
       </p>
 
-      {/* Animated LinkedIn Button */}
       <a
         href={member.linkedin}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className="mt-auto inline-flex items-center justify-center gap-2 bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-semibold px-4 py-3 md:py-2.5 rounded-full transition-all duration-300 shadow-sm group-hover:shadow-md group-hover:scale-105 cursor-pointer w-full [transform:translateZ(25px)]"
+        className="mt-auto w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs sm:text-sm font-semibold px-5 py-2.5 shadow-sm group-hover:shadow-md transition-all touch-target [transform:translateZ(20px)]"
       >
-        <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-          <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+        <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
         </svg>
-        <span>LinkedIn</span>
+        <span>Connect on LinkedIn</span>
       </a>
     </motion.div>
   );

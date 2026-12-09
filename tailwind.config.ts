@@ -1,7 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  darkMode: 'class',
+  darkMode: "class",
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -10,15 +10,24 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
-        brand: {
-          primary: "#0022ff",
-          secondary: "#ffffff",
-          black: "#000000",
-          accent: "#0022ff",
-          glass: "rgba(255, 255, 255, 0.1)",
+        background: "var(--surface)",
+        foreground: "var(--on-surface)",
+        surface: {
+          DEFAULT: "var(--surface)",
+          container: "var(--surface-container)",
+          high: "var(--surface-container-high)",
+          variant: "var(--surface-variant)",
         },
+        outline: "var(--outline)",
+        brand: {
+          primary: "var(--gemini-blue)",
+          accent: "var(--gemini-accent)",
+          muted: "var(--on-surface-muted)",
+        },
+      },
+      fontFamily: {
+        sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "monospace"],
       },
     },
   },

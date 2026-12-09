@@ -1,101 +1,32 @@
-#  DOCTOR BANK
+# Doctor Bank AI
 
-## An Autonomous AI Assistant for Banking Applications
+**A Google Gemini-Powered Banking AI Assistant** featuring Agent Development Kit (ADK) multi-agent orchestration, multimodal PDF bank form filling, Sri Lankan bank rate intelligence via Gemini Function Calling, and real-time Gemini Live API voice conversations.
 
-DOCTOR BANK is a conversational AI web application that helps Sri Lankan bank customers complete complex banking, loan, and financing application forms through simple, step by step conversation. Upload a blank PDF application, answer a few plain language questions, and download the completed form.
+## Google Gemini & Cloud Architecture
 
-##  Introduction
+- **Google AI Studio & `@google/genai` SDK**: Unified client (`lib/geminiClient.ts`) powering Gemini 2.5 Flash, Gemini 2.5 Pro, Gemini 2.5 Flash-Lite, and Gemma 3 27B.
+- **Agent Development Kit (ADK) Pattern (`lib/agents/`)**:
+  - **Coordinator**: Routes user intent via deterministic signals + Gemini Structured Outputs.
+  - **Form Filler Agent**: Multimodal PDF vision + AcroForm field mapping (`pdf-lib` + `unpdf`) with strict PII guardrails.
+  - **Rate Analyst Agent**: Gemini Function Calling (`compare_bank_rates`, `get_bank_details`, `calculate_emi`) over curated Sri Lankan bank rates (`data/sri-lanka-bank-rates.json`).
+  - **Loan Advisor Agent**: Debt-to-income affordability (`assess_loan_affordability`), EMI modeling, and bank document checklists (`get_document_checklist`).
+- **Gemini Live API (`app/api/live-token/route.ts` & `components/chat/LiveVoicePanel.tsx`)**: Issues short-lived ephemeral tokens so users can hold real-time bidirectional voice sessions directly in the browser.
+- **Vertex AI & Cloud Run Ready**: Switch seamlessly to Google Cloud Vertex AI with `GOOGLE_GENAI_USE_VERTEXAI=true`, and deploy to Cloud Run using the included `Dockerfile`.
 
-Many young people have limited practical understanding of banking systems, financial procedures, and loan application processes. Complex financial terminology and formal banking documentation can be intimidating, especially for:
+## Quick Start
 
-- Young entrepreneurs
-- SME business owners
-- First-time loan applicants
-- Non-financial users
-
-DOCTOR BANK bridges this gap. Instead of forcing users to understand technical banking language, our AI assistant guides them through each form using simplified questions and plain-language explanations. The assistant runs under banking-focused guardrails to reduce misleading financial guidance and improve the reliability of its responses.
-
-## Key Features
-
-- **Google sign-in** with the official Google Identity Services button; the ID token is verified on the server and a NextAuth.js session is created
-- **PDF upload** of blank bank, loan, or financing application forms
-- **Conversational interview** that asks one question at a time
-- **Plain-language explanations** of financial terms
-- **Banking-focused AI guardrails** that skip sensitive fields
-- **Automatic form filling** of text boxes, checkboxes, and radio buttons
-- **Continuous session saving** so you can resume any chat later
-- **One-click download** of the completed application
-- **Dashboard** to view history, continue chats, or delete records
-- **Responsive "frosted glass" UI** built with Tailwind CSS
-
-## Technology Stack
-
-Frontend Framework [Next.js](https://nextjs.org) (React) Full-stack web application framework
-UI Styling [Tailwind CSS](https://tailwindcss.com) Responsive UI, frosted glass effects, responsive layouts
-Authentication [Google Identity Services](https://developers.google.com/identity/gsi/web) + [NextAuth.js](https://next-auth.js.org) Secure user login via Google account (no passwords handled by this app)
-AI Engine [Google Gemini 2.5 Flash](https://ai.google.dev) Conversational AI and structured JSON extraction
-PDF Processing [pdf-lib](https://pdf-lib.js.org) Read and programmatically fill PDF form fields
-Database [PostgreSQL (Neon)](https://neon.tech) Serverless cloud database hosting 
-ORM [Prisma](https://www.prisma.io) Backend-to-database communication layer
-Backend API Next.js API Routes (Node.js) Serverless functions for API logic Hosting / Deployment [Netlify](https://www.netlify.com) Cloud hosting and production deployment
-
-### Software Resources
-
-Next.js (React) | Frontend and backend framework 
-Tailwind CSS | UI styling 
-Google Identity Services + NextAuth.js | Authentication (server-verified Google ID token) 
-Google Generative AI SDK (`@google/generative-ai`)
-pdf-lib | PDF reading and form-field manipulation
-Prisma ORM | Database access layer 
-PostgreSQL via Neon | Serverless database hosting 
-Netlify | Hosting and deployment 
-Git / GitHub 
-
-### 2b. Google sign-in setup
-
-In Google Cloud Console, create an **OAuth 2.0 Client ID (Web application)** and add your site (e.g. `http://localhost:3000` and your production URL) under **Authorized JavaScript origins**. Then set:
-
-```bash
-GOOGLE_CLIENT_ID=...apps.googleusercontent.com
-NEXT_PUBLIC_GOOGLE_CLIENT_ID=...apps.googleusercontent.com   # same value, used by the sign-in button
-NEXTAUTH_SECRET=...
-NEXTAUTH_URL=http://localhost:3000
-```
-
-`GOOGLE_CLIENT_SECRET` is no longer needed.
-
-### 3. Set up the database
-
-```bash
-npx prisma generate
-npx prisma migrate dev
-```
-
-### 4. Run the development server
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser to see the result.
-
-### Build for production
-
-```bash
-npm run build
-npm start
-
-## Privacy and Security
-
-Data privacy is a core design goal of DOCTOR BANK:
-
-- **Authenticated access only** – Google Identity Services sign-in (ID token verified server-side) ensures only signed-in users reach the platform.
-- **Delete anywhere** – Users can delete their chats and associated content from the platform.
-- **No marketing use** – User data is never used for marketing purposes.
-- **Sensitive-field avoidance** – The AI is instructed to skip fields such as passwords and full account numbers.
-- **Guardrails** – A strict system prompt restricts the AI to its role as a data-entry interviewer for banking forms.
+1. Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`, `DATABASE_URL`, `NEXTAUTH_SECRET`, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+2. Install dependencies & generate Prisma client:
+   ```bash
+   npm install
+   npx prisma generate
+   ```
+3. Run locally:
+   ```bash
+   npm run dev
+   ```
+4. Build for production:
+   ```bash
+   npm run build
+   npm start
+   ```

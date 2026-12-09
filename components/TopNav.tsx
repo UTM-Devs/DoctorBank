@@ -1,11 +1,12 @@
 "use client";
 
 import { signOut, useSession } from "next-auth/react";
+import { useTheme } from "next-themes";
 import Link from "next/link";
-import { useState, useEffect, type MouseEvent } from "react";
+import { useState, useEffect, useSyncExternalStore, type MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { usePlan } from "@/lib/usePlan";
+import { DoctorBankLogo } from "./GeminiBankLogo";
 
 interface NavItem {
   name: string;
@@ -18,44 +19,49 @@ interface TopNavProps {
 
 const homeNavItems: NavItem[] = [
   { name: "Home", href: "/" },
-  { name: "Pricing", href: "/#pricing" },
+  { name: "ADK Agents", href: "/#agents" },
+  { name: "Gemini Stack", href: "/#stack" },
   { name: "About Us", href: "/#about" },
-  { name: "Academy", href: "/academy" },
+  { name: "AI Studio", href: "/chat" },
 ];
 
-const dashboardNavItems: NavItem[] = [
+const workspaceNavItems: NavItem[] = [
   { name: "Home", href: "/" },
-  { name: "Go to Settings", href: "/settings" },
+  { name: "AI Studio", href: "/chat" },
+  { name: "Dashboard", href: "/dashboard" },
+  { name: "Settings", href: "/settings" },
 ];
 
-// Smoothly scroll to a section (or the top). Uses Lenis when the page has it, else the browser.
+const emptySubscribe = () => () => {};
+
 const scrollToTarget = (target: HTMLElement | null) => {
   const lenis = typeof window !== "undefined" ? window.__lenis : undefined;
   if (!target) {
-    if (lenis) lenis.scrollTo(0, { duration: 1.2 });
+    if (lenis) lenis.scrollTo(0, { duration: 1.1 });
     else window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
-  if (lenis) lenis.scrollTo(target, { offset: -100, duration: 1.2 });
+  if (lenis) lenis.scrollTo(target, { offset: -96, duration: 1.1 });
   else target.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
 export default function TopNav({ view = "home" }: TopNavProps) {
   const { data: session } = useSession();
-  const { isPro } = usePlan();
+  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
-  // Only admins get an extra "Admin" link (the server decides, see /api/admin/me)
-  const [isAdmin, setIsAdmin] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [adminCheck, setAdminCheck] = useState<{ email: string; isAdmin: boolean } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hashTab, setHashTab] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!session?.user) {
-      setIsAdmin(false);
-      return;
-    }
+    const email = session?.user?.email;
+    if (!email) return;
     let cancelled = false;
     fetch("/api/admin/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled) setIsAdmin(!!data?.isAdmin);
+        if (!cancelled) setAdminCheck({ email, isAdmin: !!data?.isAdmin });
       })
       .catch(() => {});
     return () => {
@@ -63,17 +69,28 @@ export default function TopNav({ view = "home" }: TopNavProps) {
     };
   }, [session?.user?.email]);
 
-  // Pro members have no pricing section, so that tab becomes "Benefits"
-  const proHomeNavItems = homeNavItems.map((i) => (i.name === "Pricing" ? { name: "Benefits", href: "/#benefits" } : i));
-  const baseNavItems = view === "dashboard" ? dashboardNavItems : isPro ? proHomeNavItems : homeNavItems;
-  const currentNavItems: NavItem[] = isAdmin ? [...baseNavItems, { name: "Admin", href: "/admin" }] : baseNavItems;
+  const isAdmin = !!session?.user?.email && adminCheck?.email === session.user.email && adminCheck.isAdmin;
 
-  const [activeTab, setActiveTab] = useState(currentNavItems[0]?.name || "Home");
-  const [hoveredTab, setHoveredTab] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const baseItems =
+    view === "dashboard"
+      ? workspaceNavItems
+      : session?.user
+        ? [...homeNavItems, { name: "Dashboard", href: "/dashboard" }]
+        : homeNavItems;
 
-  // Close the phone menu when the page changes, on Escape, or when the window grows to desktop size
-  useEffect(() => setMenuOpen(false), [pathname]);
+  const navItems: NavItem[] = isAdmin ? [...baseItems, { name: "Admin", href: "/admin" }] : baseItems;
+
+  const routeTab =
+    pathname === "/chat"
+      ? "AI Studio"
+      : pathname === "/dashboard"
+        ? "Dashboard"
+        : pathname === "/settings"
+          ? "Settings"
+          : pathname === "/admin"
+            ? "Admin"
+            : hashTab ?? "Home";
+
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
@@ -87,45 +104,10 @@ export default function TopNav({ view = "home" }: TopNavProps) {
     };
   }, [menuOpen]);
 
-  useEffect(() => {
-    setActiveTab(currentNavItems[0]?.name || "Home");
-  }, [view]);
-
-  // Highlight the tab of the section you are currently reading
-  useEffect(() => {
-    if (view !== "home" || pathname !== "/") return;
-
-    const sections = currentNavItems
-      .map((item) => ({ name: item.name, id: item.href.split("#")[1] }))
-      .filter((s) => !!s.id);
-
-    let ticking = false;
-    const update = () => {
-      ticking = false;
-      let current = currentNavItems[0]?.name || "Home";
-      for (const { name, id } of sections) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.4) current = name;
-      }
-      setActiveTab(current);
-    };
-    const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(update);
-      }
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    update();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [view, pathname, isAdmin]);
-
-  // On the landing page, links like /#pricing glide to the section instead of jumping
   const handleNavClick = (e: MouseEvent<HTMLAnchorElement>, item: NavItem) => {
-    setActiveTab(item.name);
+    setHashTab(item.name);
     setMenuOpen(false);
-    if (pathname !== "/") return; // other pages: let Next.js navigate normally
+    if (pathname !== "/") return;
 
     if (item.href === "/") {
       e.preventDefault();
@@ -136,158 +118,179 @@ export default function TopNav({ view = "home" }: TopNavProps) {
 
     const id = item.href.split("#")[1];
     const el = id ? document.getElementById(id) : null;
-    if (!el) return; // no such section on this page, fall back to normal link
+    if (!el) return;
     e.preventDefault();
     scrollToTarget(el);
     window.history.replaceState(null, "", `/#${id}`);
   };
 
   const initial = session?.user?.name?.charAt(0).toUpperCase() || "U";
-
-  const avatar = session?.user ? (
-    <Link
-      href="/dashboard"
-      title={session.user.name || "User Profile"}
-      className="block group touch-target relative"
-    >
-      <div
-        className={`w-10 h-10 rounded-full overflow-hidden border-2 transition-all shadow-md bg-brand-primary flex items-center justify-center text-white font-bold text-lg ${
-          isPro
-            ? "border-[#e8b923] shadow-[0_0_12px_rgba(232,185,35,0.7)]"
-            : "border-gray-300 dark:border-white/80 group-hover:border-brand-primary"
-        }`}
-      >
-        {session.user.image ? (
-          <img src={session.user.image} alt={session.user.name || "User Avatar"} className="w-full h-full object-cover" />
-        ) : (
-          initial
-        )}
-      </div>
-      {isPro && (
-        <span className="pro-tag absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full px-1.5 py-px text-[9px] font-black leading-none tracking-wider border border-white/70">
-          PRO
-        </span>
-      )}
-    </Link>
-  ) : (
-    <Link
-      href="/login"
-      title="Sign in"
-      aria-label="Sign in"
-      className="w-10 h-10 rounded-full border-2 border-gray-400 dark:border-white/80 hover:border-brand-primary text-gray-700 dark:text-white hover:bg-brand-primary hover:text-white transition-all duration-200 shadow-sm group flex items-center justify-center touch-target"
-    >
-      <svg className="w-5 h-5 fill-current group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z" />
-      </svg>
-    </Link>
-  );
+  const isDark = mounted && resolvedTheme === "dark";
 
   return (
-    <div className="fixed top-3 md:top-8 w-full z-50 flex justify-center px-3 md:px-4 pointer-events-none" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+    <div
+      className="fixed top-3 md:top-5 inset-x-0 z-50 flex justify-center px-3 md:px-6 pointer-events-none"
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+    >
       <nav
-        onMouseLeave={() => setHoveredTab(null)}
-        aria-label="Main"
-        className="relative bg-white/70 dark:bg-black/40 backdrop-blur-xl border border-gray-200/80 dark:border-white/10 rounded-full pl-3 pr-2 md:px-4 py-2 md:py-2.5 flex items-center justify-between w-full max-w-[900px] shadow-lg shadow-black/5 pointer-events-auto transition-all duration-300"
+        aria-label="Main Navigation"
+        className="pointer-events-auto relative w-full max-w-[1160px] rounded-full bg-surface-container/85 dark:bg-surface-container/80 backdrop-blur-xl border border-outline shadow-lg shadow-black/5 px-3 sm:px-4 py-2 flex items-center justify-between gap-2"
       >
-        {/* ---------- Desktop / tablet (md and up): the full link capsule ---------- */}
-        <div className="hidden md:flex items-center gap-1 lg:gap-2">
-          {currentNavItems.map((item) => {
-            // Hover highlight only follows a real mouse; touch taps would leave it "stuck"
-            const isHoveredOrActive = (hoveredTab || activeTab) === item.name;
+        <Link href="/" className="flex items-center gap-2.5 pl-1 pr-2 shrink-0 group">
+          <DoctorBankLogo size={34} />
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-sm sm:text-base tracking-tight text-foreground">
+              Doctor Bank <span className="gemini-gradient-text font-extrabold">AI</span>
+            </span>
+            <span className="hidden lg:inline-flex items-center rounded-full bg-surface-high border border-outline px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-primary">
+              Gemini
+            </span>
+          </div>
+        </Link>
 
+        <div className="hidden md:flex items-center gap-1">
+          {navItems.map((item) => {
+            const active = routeTab === item.name;
             return (
               <Link
                 key={item.name}
                 href={item.href}
                 onClick={(e) => handleNavClick(e, item)}
-                onPointerEnter={(e) => e.pointerType === "mouse" && setHoveredTab(item.name)}
-                className="relative px-4 lg:px-6 py-2.5 rounded-2xl text-sm lg:text-base font-semibold transition-colors duration-200 select-none cursor-pointer flex items-center justify-center"
+                className={`relative px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+                  active ? "text-foreground" : "text-brand-muted hover:text-foreground"
+                }`}
               >
-                {isHoveredOrActive && (
-                  <motion.div
-                    layoutId="activeNavPill"
-                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                    className="absolute inset-0 bg-brand-primary rounded-2xl shadow-md"
+                {active && (
+                  <motion.span
+                    layoutId="m3NavIndicator"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-surface-high border border-outline -z-10"
                   />
                 )}
-                <span
-                  className={`relative z-10 transition-colors duration-200 ${
-                    isHoveredOrActive
-                      ? "text-white font-bold"
-                      : "text-gray-700 dark:text-white/80 hover:text-black dark:hover:text-white"
-                  }`}
-                >
-                  {item.name}
-                </span>
+                {item.name}
               </Link>
             );
           })}
         </div>
 
-        {/* ---------- Phone (below md): brand + current page + menu button ---------- */}
-        <Link href="/" className="md:hidden flex items-center gap-2 pl-1 font-black text-brand-primary dark:text-white select-none">
-          <img src="/logo.svg" alt="" className="w-7 h-7 rounded-full bg-black p-0.5" />
-          <span className="text-base">Doctor Bank</span>
-        </Link>
-
-        <div className="flex items-center gap-2 md:gap-3 md:pr-1">
-          {session?.user && (
+        <div className="flex items-center gap-2 shrink-0">
+          {mounted && (
             <button
-              onClick={() => signOut({ callbackUrl: "/" })}
-              className="hidden md:block text-xs text-gray-600 hover:text-black dark:text-white/70 dark:hover:text-white transition-colors px-2 py-1 font-medium"
+              type="button"
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              title={isDark ? "Light mode" : "Dark mode"}
+              className="w-9 h-9 rounded-full border border-outline bg-surface-high hover:bg-surface-variant flex items-center justify-center text-foreground touch-target"
             >
-              Sign Out
+              {isDark ? (
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              )}
             </button>
           )}
-          {avatar}
+
+          {session?.user ? (
+            <>
+              <Link
+                href="/settings"
+                className="hidden sm:inline-flex items-center rounded-full border border-outline bg-surface-high hover:bg-surface-variant px-3.5 py-1.5 text-xs font-semibold text-foreground"
+              >
+                Settings
+              </Link>
+              <button
+                type="button"
+                onClick={() => signOut({ callbackUrl: "/" })}
+                className="hidden md:inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold text-brand-muted hover:text-foreground"
+              >
+                Sign out
+              </button>
+              <Link
+                href="/dashboard"
+                title={session.user.name || "Dashboard"}
+                className="w-9 h-9 rounded-full overflow-hidden border border-outline gemini-gradient-bg flex items-center justify-center text-white font-bold text-sm shadow-sm touch-target"
+              >
+                {session.user.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={session.user.image}
+                    alt={session.user.name || "User"}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  initial
+                )}
+              </Link>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-full gemini-gradient-bg text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 touch-target"
+            >
+              Sign in
+            </Link>
+          )}
 
           <button
+            type="button"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-gray-800 dark:text-white touch-target"
+            className="md:hidden w-9 h-9 rounded-full border border-outline bg-surface-high flex items-center justify-center text-foreground touch-target"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
               {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
             </svg>
           </button>
         </div>
 
-        {/* Slide-down menu sheet (phones only) */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
-              id="mobile-menu"
               initial={{ opacity: 0, y: -8, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="md:hidden absolute left-0 right-0 top-full mt-2 rounded-3xl bg-white/95 dark:bg-black/90 backdrop-blur-xl border border-gray-200/80 dark:border-white/10 shadow-xl p-3 flex flex-col gap-1"
+              transition={{ duration: 0.18 }}
+              className="md:hidden absolute left-0 right-0 top-full mt-2 rounded-3xl bg-surface-container/95 backdrop-blur-xl border border-outline shadow-2xl p-3 flex flex-col gap-1"
             >
-              {currentNavItems.map((item) => {
-                const active = activeTab === item.name;
+              {navItems.map((item) => {
+                const active = routeTab === item.name;
                 return (
                   <Link
                     key={item.name}
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item)}
-                    className={`px-5 py-3.5 rounded-2xl text-base font-semibold select-none touch-target ${
-                      active ? "bg-brand-primary text-white font-bold" : "text-gray-800 dark:text-white/90 active:bg-gray-100 dark:active:bg-white/10"
+                    className={`px-4 py-3 rounded-2xl text-sm font-semibold touch-target ${
+                      active
+                        ? "bg-surface-high text-brand-primary border border-outline"
+                        : "text-foreground hover:bg-surface-high/60"
                     }`}
                   >
                     {item.name}
                   </Link>
                 );
               })}
-
               {session?.user && (
-                <div className="mt-1 pt-3 border-t border-gray-200 dark:border-white/10 flex items-center justify-end px-3 pb-1">
-                  <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
-                    className="text-sm font-semibold text-gray-700 dark:text-white/80 px-3 py-2 touch-target"
+                <div className="mt-1 pt-2 border-t border-outline flex items-center justify-between px-2">
+                  <Link
+                    href="/settings"
+                    onClick={() => setMenuOpen(false)}
+                    className="text-sm font-semibold text-foreground px-3 py-2"
                   >
-                    Sign Out
+                    Settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => signOut({ callbackUrl: "/" })}
+                    className="text-sm font-semibold text-red-500 px-3 py-2"
+                  >
+                    Sign out
                   </button>
                 </div>
               )}
