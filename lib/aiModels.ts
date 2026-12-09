@@ -3,7 +3,7 @@ import { getGenAIConfigStatus, type ProviderMode } from "./geminiClient";
 export type ModelId =
   | "gemini-2.5-flash"
   | "gemini-2.5-pro"
-  | "gemini-2.5-flash-lite"
+  | "gemini-3.5-flash-lite"
   | "gemma-3-27b-it";
 
 export interface ModelConfig {
@@ -49,9 +49,9 @@ const MODELS: ModelConfig[] = [
     supportsFunctionCalling: true,
   },
   {
-    id: "gemini-2.5-flash-lite",
+    id: "gemini-3.5-flash-lite",
     name: "Gemini 2.5 Flash-Lite",
-    model: "gemini-2.5-flash-lite",
+    model: "gemini-3.5-flash-lite",
     label: "Gemini 2.5 Flash-Lite",
     family: "Gemini",
     badge: "Ultra Fast",
