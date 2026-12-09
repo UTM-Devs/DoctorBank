@@ -4,118 +4,165 @@ import React, { useState, useRef, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import TopNav from "@/components/TopNav";
-import UsageMeter, { type Usage } from "@/components/UsageMeter";
+import { GeminiSparkle } from "@/components/GeminiBankLogo";
+import LiveVoicePanel from "@/components/chat/LiveVoicePanel";
 import { useInputMode } from "@/lib/useInputMode";
+import type { AgentId } from "@/lib/agents/types";
+
+type ToolBadge = { name: string; summary: string };
 
 type Message = {
   role: "user" | "model";
   text: string;
+  agentLabel?: string;
+  tools?: ToolBadge[];
 };
 
-const FREE_GREETING = "What Would You Like to Do?\n\n1. Start an Interview and Fill\n2. Ask a Specified Problem";
-const PRO_GREETING =
-  "Welcome back, Pro member! 🌟\n\nAsk me anything about banking in Sri Lanka, such as loan rates, savings, fixed deposits or how to apply. No PDF needed.\n\nIf you want help filling a bank form, just tap Upload PDF.";
+type ModelItem = {
+  id: string;
+  label: string;
+  badge: string;
+  family: "Gemini" | "Gemma";
+  provider: "ai-studio" | "vertex";
+};
+
+const INITIAL_GREETING =
+  "Welcome to Doctor Bank AI Studio.\n\nI coordinate three Gemini specialist agents for you:\n1. Form Filler Agent — Upload any bank or loan PDF and I will guide you step-by-step and fill it automatically.\n2. Rate Analyst Agent — Compare Sri Lankan loan, fixed deposit, and savings rates with live tool calls.\n3. Loan Advisor Agent — Calculate monthly EMI, check affordability (DTI), and prepare document checklists.";
+
+const QUICK_PROMPTS = [
+  { label: "Compare lowest housing loans", prompt: "Compare the lowest housing loan rates across Sri Lankan banks." },
+  { label: "Check loan affordability", prompt: "My monthly income is LKR 250,000 and existing debt is LKR 30,000. How much personal loan can I afford over 5 years?" },
+  { label: "SME loan document checklist", prompt: "What documents do Sri Lankan banks require for an SME business loan?" },
+  { label: "Start PDF form interview", prompt: "Start an interview to help me fill out my uploaded PDF form." },
+];
+
+const AGENT_OPTIONS: { id: AgentId; label: string }[] = [
+  { id: "auto", label: "ADK Auto-Router" },
+  { id: "form-filler", label: "Form Filler" },
+  { id: "rate-analyst", label: "Rate Analyst" },
+  { id: "loan-advisor", label: "Loan Advisor" },
+];
 
 function ChatMainLogic() {
   const searchParams = useSearchParams();
   const urlChatId = searchParams.get("id");
-  
-  // Track the ID in state so new chats can get an ID on the first message
-  const [chatId, setChatId] = useState<string | null>(urlChatId);
-  const [isFetchingHistory, setIsFetchingHistory] = useState(!!urlChatId);
+  const initialMode = searchParams.get("mode") === "live" ? "live" : "studio";
+  const initialAgentParam = searchParams.get("agent") as AgentId | null;
 
+  const [studioMode, setStudioMode] = useState<"studio" | "live">(initialMode);
+  const [selectedAgent, setSelectedAgent] = useState<AgentId>(
+    initialAgentParam && AGENT_OPTIONS.some((a) => a.id === initialAgentParam)
+      ? initialAgentParam
+      : "auto"
+  );
+
+  const [chatId, setChatId] = useState<string | null>(urlChatId);
+  const [loadedUrlId, setLoadedUrlId] = useState<string | null>(null);
+  const isFetchingHistory = !!urlChatId && loadedUrlId !== urlChatId;
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+  const [latestFilledPdf, setLatestFilledPdf] = useState<string | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<{ name: string; date: string }[]>([]);
-  
-  const [messages, setMessages] = useState<Message[]>([
-    { role: "model", text: FREE_GREETING }
-  ]);
-  const [isPro, setIsPro] = useState(false);
+
+  const [messages, setMessages] = useState<Message[]>([{ role: "model", text: INITIAL_GREETING }]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [limitReached, setLimitReached] = useState(false);
-  const [usageTick, setUsageTick] = useState(0); // bump to reload the counter
-  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
-  const [selectedModel, setSelectedModel] = useState("gemini");
+
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
+  const [providerMode, setProviderMode] = useState<"ai-studio" | "vertex">("ai-studio");
+  const [liveSupported, setLiveSupported] = useState(true);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLInputElement>(null);
   const { isTouch } = useInputMode();
 
   useEffect(() => {
-    // block: "nearest" scrolls only the chat box, never the whole page
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [messages]);
-
-  // Keyboard users get the cursor in the message box right away; on touch screens we do not,
-  // because it would pop the on-screen keyboard over the conversation
-  useEffect(() => {
-    if (!isTouch && !isFetchingHistory && !isLoading && !limitReached) messageInputRef.current?.focus();
-  }, [isTouch, isFetchingHistory, isLoading, limitReached]);
+  }, [messages, isLoading]);
 
   useEffect(() => {
-    if (urlChatId) {
-      const loadSavedChat = async () => {
-        try {
-          const res = await fetch(`/api/applications?id=${urlChatId}`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data.chatHistory) setMessages(data.chatHistory); 
-            if (data.pdfData) {
-               setPdfBase64(data.pdfData);
-               setUploadedFiles([{ 
-                 name: `${data.pdfName}.pdf`, 
-                 date: new Date(data.createdAt).toLocaleDateString('en-GB') 
-               }]);
-            }
-          }
-        } catch (error) {
-          console.error("Failed to load past chat:", error);
-        } finally {
-          setIsFetchingHistory(false);
-        }
-      };
-      loadSavedChat();
-    } else {
-      setIsFetchingHistory(false);
+    if (!isTouch && !isFetchingHistory && !isLoading && studioMode === "studio") {
+      messageInputRef.current?.focus();
     }
+  }, [isTouch, isFetchingHistory, isLoading, studioMode]);
+
+  useEffect(() => {
+    if (!urlChatId) return;
+    let cancelled = false;
+    const loadSavedChat = async () => {
+      try {
+        const res = await fetch(`/api/applications?id=${urlChatId}`);
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          if (Array.isArray(data?.chatHistory) && data.chatHistory.length > 0) {
+            setMessages(data.chatHistory);
+          }
+          if (data?.pdfData) {
+            setPdfBase64(data.pdfData);
+            setUploadedFiles([
+              {
+                name: `${data.pdfName}.pdf`,
+                date: new Date(data.createdAt).toLocaleDateString("en-GB"),
+              },
+            ]);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to load past chat:", error);
+      } finally {
+        if (!cancelled) setLoadedUrlId(urlChatId);
+      }
+    };
+    loadSavedChat();
+    return () => {
+      cancelled = true;
+    };
   }, [urlChatId]);
 
-  // Load the AI models that are configured on the server, and remember the user's last pick
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/models");
+        const res = await fetch("/api/models", { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
-        const list: { id: string; label: string }[] = Array.isArray(data.models) ? data.models : [];
+        const list: ModelItem[] = Array.isArray(data.models) ? data.models : [];
         setModels(list);
+        if (data.provider?.mode) setProviderMode(data.provider.mode);
+        if (typeof data.liveVoice?.supported === "boolean") {
+          setLiveSupported(data.liveVoice.supported);
+        }
+
         let saved: string | null = null;
-        try { saved = localStorage.getItem("doctorbank.model"); } catch { /* storage blocked */ }
+        try {
+          saved = localStorage.getItem("doctorbankai.model");
+        } catch {
+          /* ignore */
+        }
         if (saved && list.some((m) => m.id === saved)) setSelectedModel(saved);
         else if (list.length > 0) setSelectedModel(list[0].id);
       } catch (error) {
-        console.error("Failed to load AI models:", error);
+        console.error("Failed to load models:", error);
       }
     })();
   }, []);
 
   const handleModelChange = (id: string) => {
     setSelectedModel(id);
-    try { localStorage.setItem("doctorbank.model", id); } catch { /* storage blocked */ }
+    try {
+      localStorage.setItem("doctorbankai.model", id);
+    } catch {
+      /* ignore */
+    }
   };
 
-  // Lock the input when the Free allowance is used up (the server enforces this too)
-  const handleUsage = (u: Usage) => {
-    if (u.plan === "PRO") {
-      setIsPro(true);
-      setLimitReached(false);
-      // Brand new chat: swap the PDF-style greeting for the Pro one
-      setMessages((prev) => (prev.length === 1 && prev[0].text === FREE_GREETING ? [{ role: "model", text: PRO_GREETING }] : prev));
-      return;
-    }
-    setIsPro(false);
-    setLimitReached(chatId ? u.messagesUsed >= u.messagesLimit : u.chatsUsed >= u.chatsLimit);
+  const triggerPdfDownload = (base64: string, filename = "DoctorBankAI_Completed_Form.pdf") => {
+    const link = document.createElement("a");
+    link.href = `data:application/pdf;base64,${base64}`;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -125,26 +172,26 @@ function ChatMainLogic() {
       reader.onloadend = () => {
         const base64String = (reader.result as string).split(",")[1];
         setPdfBase64(base64String);
-        setUploadedFiles(prev => [...prev, { name: file.name, date: new Date().toLocaleDateString('en-GB') }]);
+        setLatestFilledPdf(null);
+        setUploadedFiles((prev) => [
+          ...prev,
+          { name: file.name, date: new Date().toLocaleDateString("en-GB") },
+        ]);
       };
       reader.readAsDataURL(file);
-    } else {
+    } else if (file) {
       alert("Please upload a valid PDF file.");
     }
   };
 
-  const handleSendMessage = async () => {
-    if (!inputText.trim()) return;
-    // Free users need a PDF. Pro users can chat without one.
-    if (!pdfBase64 && !isPro) {
-      alert("Please upload a PDF form first to start!");
-      return;
-    }
+  const sendMessage = async (overrideText?: string) => {
+    const textToSend = (overrideText ?? inputText).trim();
+    if (!textToSend || isLoading) return;
 
-    const newUserMessage: Message = { role: "user", text: inputText };
-    const currentHistory = [...messages]; 
-    setMessages(prev => [...prev, newUserMessage]);
-    setInputText("");
+    const userMsg: Message = { role: "user", text: textToSend };
+    const currentHistory = [...messages];
+    setMessages((prev) => [...prev, userMsg]);
+    if (!overrideText) setInputText("");
     setIsLoading(true);
 
     try {
@@ -152,43 +199,52 @@ function ChatMainLogic() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          applicationId: chatId, // Pass the current ID to the backend
-          model: selectedModel, // Which AI answers this message
-          message: newUserMessage.text,
+          applicationId: chatId,
+          model: selectedModel,
+          agent: selectedAgent,
+          message: textToSend,
           pdfData: pdfBase64 ?? "",
-          history: currentHistory, 
+          history: currentHistory,
         }),
       });
 
       const data = await res.json();
 
-      if (data.limitReached) setLimitReached(true);
-      setUsageTick((t) => t + 1); // refresh the counter after every message
-
-      // If the server created a new chat record, save its ID
       if (data.applicationId && !chatId) {
         setChatId(data.applicationId);
-        window.history.replaceState(null, '', `/chat?id=${data.applicationId}`);
+        window.history.replaceState(null, "", `/chat?id=${data.applicationId}`);
       }
 
       if (data.text) {
-        setMessages(prev => [...prev, { role: "model", text: data.text }]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "model",
+            text: data.text,
+            agentLabel: data.trace?.agentLabel,
+            tools: data.trace?.toolsCalled,
+          },
+        ]);
       }
 
       if (data.pdfBase64) {
-        const link = document.createElement("a");
-        link.href = `data:application/pdf;base64,${data.pdfBase64}`;
-        link.download = "Completed_Bank_Application.pdf";
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        setMessages(prev => [...prev, { role: "model", text: "🎉 I have finished filling out your form! The completed PDF is downloading now." }]);
+        setLatestFilledPdf(data.pdfBase64);
+        triggerPdfDownload(data.pdfBase64);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "model",
+            text: "Your completed PDF form is downloading now. Please inspect all filled boxes and add any sensitive IDs manually before submitting.",
+            agentLabel: "Form Filler Agent",
+          },
+        ]);
       }
-
     } catch (error) {
       console.error("Chat Error:", error);
-      setMessages(prev => [...prev, { role: "model", text: "Sorry, I encountered an error connecting to the server." }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: "model", text: "Sorry, I encountered a network error reaching Doctor Bank AI." },
+      ]);
     } finally {
       setIsLoading(false);
     }
@@ -198,163 +254,311 @@ function ChatMainLogic() {
 
   return (
     <>
-      <TopNav />
-      {/* dvh = the visible height on phones (excludes the browser address bar), so the input is never hidden */}
-      <div className="min-h-dvh bg-white flex items-start md:items-center justify-center px-3 sm:px-6 md:px-8 pt-[4.75rem] md:pt-32 pb-3 md:pb-8">
-        <div className="w-full max-w-[1300px] h-[calc(100dvh-5.75rem)] md:h-[750px] flex flex-col md:flex-row gap-3 md:gap-8 border border-gray-200 rounded-3xl md:rounded-[50px] p-3 md:p-8 md:pb-12 relative overflow-hidden">
-
+      <TopNav view="dashboard" />
+      <div className="min-h-dvh bg-surface flex items-start md:items-center justify-center px-3 sm:px-6 pt-20 md:pt-24 pb-4">
+        <div className="w-full max-w-[1340px] h-[calc(100dvh-6rem)] md:h-[780px] m3-card p-3 sm:p-5 md:p-6 flex flex-col md:flex-row gap-4 md:gap-6 relative overflow-hidden shadow-xl shadow-black/5">
           {isFetchingHistory && (
-            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/60 backdrop-blur-sm rounded-3xl md:rounded-[50px] px-6 text-center">
-              <div className="w-12 h-12 md:w-16 md:h-16 border-4 border-[#D9D9D9] border-t-brand-primary rounded-full animate-spin"></div>
-              <h2 className="mt-6 text-xl md:text-2xl font-bold text-black">Retrieving Documents</h2>
-              <p className="text-gray-600 mt-2 font-medium text-sm md:text-base">Doctor Bank is securely loading your chat history...</p>
+            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface/80 backdrop-blur-md rounded-3xl px-6 text-center">
+              <div className="w-12 h-12 border-4 border-outline border-t-brand-primary rounded-full animate-spin" />
+              <h2 className="mt-5 text-xl font-bold text-foreground">Restoring Studio Session</h2>
+              <p className="text-brand-muted mt-1 text-sm">
+                Loading your saved Gemini conversation and form context...
+              </p>
             </div>
           )}
 
-          {/* hidden file picker, shared by the phone bar and the desktop sidebar */}
-          <input type="file" accept=".pdf,application/pdf" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            className="hidden"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+          />
 
-          {/* PHONE: compact upload bar (replaces the sidebar below md) */}
-          <div className="md:hidden flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="bg-brand-primary text-white font-bold text-sm py-2.5 px-5 rounded-full shadow-md active:scale-95 transition-transform shrink-0 touch-target"
-            >
-              {latestFile ? "Change PDF" : "Upload PDF"}
-            </button>
-            <div className="flex-1 min-w-0 bg-[#F3F4F6] rounded-full px-4 py-2.5 border border-gray-100 text-sm">
-              {latestFile ? (
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-black font-bold truncate">{latestFile.name}</span>
-                  {uploadedFiles.length > 1 && <span className="text-gray-400 text-xs shrink-0">+{uploadedFiles.length - 1}</span>}
-                </span>
-              ) : (
-                <span className="text-gray-500 font-medium truncate block">{isPro ? "PDF optional (Pro)" : "No form uploaded yet"}</span>
-              )}
-            </div>
-          </div>
-
-          {/* DESKTOP / TABLET: left sidebar */}
-          <div className="hidden md:flex w-64 lg:w-80 flex-col gap-6 relative z-10 pt-4 shrink-0">
-            <div className="bg-[#D9D9D9] rounded-[30px] p-6 lg:p-8 text-center shadow-sm">
-              <p className="text-[11px] text-gray-500 italic mb-8 px-2 font-medium">
-                {isPro
-                  ? "(*Pro : Uploading a PDF is optional. Ask any banking question, or upload a form to fill it.)"
-                  : "(*Note : Upload Your Banking Applications, Loan & Financing Documents.)"}
-              </p>
+          {/* LEFT SIDEBAR: Controls + PDF Upload + ADK Agents */}
+          <aside className="hidden md:flex w-72 lg:w-80 flex-col gap-4 shrink-0 min-h-0">
+            {/* Mode Switch */}
+            <div className="rounded-2xl bg-surface-high border border-outline p-1.5 grid grid-cols-2 gap-1">
               <button
-                onClick={() => fileInputRef.current?.click()}
-                className="bg-brand-primary text-white font-bold text-lg py-3 px-8 rounded-full hover:bg-brand-primary/90 hover:scale-105 active:scale-95 transition-all duration-200 shadow-md w-[80%]"
+                type="button"
+                onClick={() => setStudioMode("studio")}
+                className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                  studioMode === "studio"
+                    ? "bg-surface-container text-foreground shadow-sm border border-outline"
+                    : "text-brand-muted hover:text-foreground"
+                }`}
               >
-                Upload PDF
+                Text &amp; PDF Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudioMode("live")}
+                className={`rounded-xl py-2 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  studioMode === "live"
+                    ? "bg-surface-container text-foreground shadow-sm border border-outline"
+                    : "text-brand-muted hover:text-foreground"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Live Voice
               </button>
             </div>
 
-            <div className="flex flex-col gap-4 flex-1 overflow-y-auto pr-2 mt-4">
-              <AnimatePresence initial={false}>
-              {uploadedFiles.map((file, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, x: -24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                  className="bg-[#F3F4F6] rounded-full px-5 py-3.5 flex items-center justify-between gap-2 shadow-sm border border-gray-100"
+            {/* PDF Upload Card */}
+            <div className="rounded-3xl bg-surface-high border border-outline p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-brand-primary">
+                  Multimodal PDF
+                </span>
+                <span className="text-[11px] text-brand-muted">Optional</span>
+              </div>
+              <p className="text-xs text-brand-muted leading-relaxed">
+                Upload a bank, loan, or leasing PDF form for guided field extraction, or chat
+                directly with Rate Analyst &amp; Loan Advisor.
+              </p>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full rounded-full gemini-gradient-bg text-white font-semibold text-sm py-2.5 px-4 shadow-sm hover:opacity-95"
+              >
+                {latestFile ? "Replace PDF Form" : "Upload Bank PDF"}
+              </button>
+              {latestFilledPdf && (
+                <button
+                  type="button"
+                  onClick={() => triggerPdfDownload(latestFilledPdf)}
+                  className="w-full rounded-full border border-brand-primary/40 bg-brand-primary/10 text-brand-primary font-semibold text-xs py-2 px-4 hover:bg-brand-primary/15"
                 >
-                  <span className="text-black font-bold text-sm truncate min-w-0">{file.name}</span>
-                  <span className="text-gray-400 text-xs shrink-0">{file.date}</span>
-                </motion.div>
-              ))}
+                  Download Completed PDF ↗
+                </button>
+              )}
+            </div>
+
+            {/* ADK Agent Selector */}
+            <div className="rounded-3xl bg-surface-high/60 border border-outline p-4 flex flex-col gap-2">
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-brand-muted px-1">
+                ADK Active Agent
+              </span>
+              <div className="grid grid-cols-1 gap-1.5">
+                {AGENT_OPTIONS.map((agent) => {
+                  const active = selectedAgent === agent.id;
+                  return (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      onClick={() => setSelectedAgent(agent.id)}
+                      className={`text-left rounded-xl px-3 py-2 text-xs font-semibold transition-colors border ${
+                        active
+                          ? "bg-surface-container border-brand-primary text-brand-primary shadow-sm"
+                          : "border-transparent text-brand-muted hover:text-foreground hover:bg-surface-container/50"
+                      }`}
+                    >
+                      {agent.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Uploaded PDFs List */}
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+              <AnimatePresence initial={false}>
+                {uploadedFiles.map((file, index) => (
+                  <motion.div
+                    key={`${file.name}-${index}`}
+                    initial={{ opacity: 0, x: -16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="rounded-2xl bg-surface-high border border-outline px-4 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-bold text-foreground truncate">{file.name}</span>
+                    <span className="text-[11px] font-mono text-brand-muted shrink-0">
+                      {file.date}
+                    </span>
+                  </motion.div>
+                ))}
               </AnimatePresence>
+            </div>
+          </aside>
+
+          {/* MOBILE TOP BAR */}
+          <div className="md:hidden flex flex-col gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStudioMode((m) => (m === "studio" ? "live" : "studio"))}
+                className="rounded-full border border-outline bg-surface-high px-3.5 py-2 text-xs font-bold text-foreground shrink-0 touch-target"
+              >
+                {studioMode === "studio" ? "Live Voice" : "Text Studio"}
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded-full gemini-gradient-bg text-white font-bold text-xs py-2 px-4 shrink-0 touch-target"
+              >
+                {latestFile ? "Change PDF" : "Upload PDF"}
+              </button>
+              <div className="flex-1 min-w-0 rounded-full bg-surface-high border border-outline px-3 py-2 text-xs text-brand-muted truncate">
+                {latestFile ? latestFile.name : "No PDF attached"}
+              </div>
             </div>
           </div>
 
-          {/* CHAT WINDOW (min-h-0 lets the message list scroll instead of growing the page) */}
-          <div className="flex-1 min-h-0 min-w-0 bg-[#F0F2F0] rounded-3xl md:rounded-[40px] relative p-3 sm:p-5 md:p-8 flex flex-col z-10">
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-4 md:gap-6 mb-3 md:mb-6 pr-1 md:pr-4 pt-2 md:pt-6">
-              {messages.map((msg, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                >
-                  <div
-                    className={`max-w-[88%] md:max-w-[70%] px-4 md:px-6 py-3 md:py-4 rounded-[20px] text-[15px] whitespace-pre-wrap break-words font-semibold
-                      ${msg.role === "user"
-                        ? "bg-transparent border border-brand-primary text-brand-primary rounded-tr-sm"
-                        : "bg-white text-black shadow-sm rounded-tl-sm"
-                      }`}
-                  >
-                    {msg.text}
-                  </div>
-                </motion.div>
-              ))}
-              {isLoading && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex justify-start items-center gap-3">
-                  <div className="flex items-center gap-1 bg-white rounded-full px-4 py-3 shadow-sm" aria-hidden="true">
-                    {[0, 1, 2].map((i) => (
-                      <motion.span
-                        key={i}
-                        className="w-2 h-2 rounded-full bg-gray-400"
-                        animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }}
-                        transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }}
-                      />
-                    ))}
-                  </div>
-                  <div className="text-gray-400 text-sm italic py-2">Doctor Bank is Typing...</div>
-                </motion.div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
+          {/* MAIN WORKSPACE */}
+          <section className="flex-1 min-h-0 min-w-0 rounded-3xl bg-surface-high/40 border border-outline p-3 sm:p-5 flex flex-col">
+            {/* Header Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-outline shrink-0">
+              <div className="flex items-center gap-2">
+                <GeminiSparkle className="w-4 h-4" />
+                <span className="text-xs sm:text-sm font-bold text-foreground">
+                  Doctor Bank AI Studio
+                </span>
+                <span className="rounded-full bg-surface-container border border-outline px-2.5 py-0.5 text-[10px] font-mono font-semibold text-brand-muted">
+                  {providerMode === "vertex" ? "Vertex AI" : "Google AI Studio"}
+                </span>
+              </div>
 
-            <UsageMeter
-              chatId={chatId}
-              refreshKey={usageTick}
-              onUsage={handleUsage}
-              className="mb-3 md:mb-4 max-md:p-3"
-            />
-
-            <div className="w-full relative mt-auto shrink-0">
-              <input
-                type="text"
-                ref={messageInputRef}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSendMessage()}
-                enterKeyHint="send"
-                autoComplete="off"
-                aria-label="Message"
-                placeholder={limitReached ? "Free plan limit reached" : "Type Your Message Here"}
-                className={`w-full bg-transparent border border-gray-300 rounded-full pl-5 md:pl-6 ${models.length > 1 ? "pr-[9.5rem] md:pr-[11rem]" : "pr-14 md:pr-16"} py-3.5 md:py-4 outline-none focus:border-brand-primary transition-colors text-gray-700 font-medium`}
-                disabled={isLoading || limitReached}
-              />
-              {models.length > 1 && (
+              {studioMode === "studio" && models.length > 0 && (
                 <select
-                  aria-label="AI model"
-                  title="Switch AI model"
+                  aria-label="Gemini or Gemma model"
                   value={selectedModel}
                   onChange={(e) => handleModelChange(e.target.value)}
                   disabled={isLoading}
-                  className="absolute right-14 md:right-16 top-1/2 -translate-y-1/2 h-10 md:h-9 max-w-[6rem] md:max-w-[7rem] truncate rounded-full border border-gray-300 bg-white px-3 text-xs md:text-sm font-semibold text-gray-700 outline-none cursor-pointer focus:border-brand-primary disabled:opacity-50"
+                  className="rounded-full border border-outline bg-surface-container px-3 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-brand-primary cursor-pointer"
                 >
                   {models.map((m) => (
-                    <option key={m.id} value={m.id}>{m.label.split(" · ")[0]}</option>
+                    <option key={m.id} value={m.id}>
+                      {m.label} · {m.badge}
+                    </option>
                   ))}
                 </select>
               )}
-              <button
-                onClick={handleSendMessage}
-                disabled={isLoading || limitReached || !inputText.trim()}
-                aria-label="Send message"
-                className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 bg-brand-primary hover:bg-brand-primary/90 text-white rounded-full w-11 h-11 md:w-10 md:h-10 flex items-center justify-center disabled:opacity-50 [@media(hover:hover)]:hover:scale-110 active:scale-90 transition-all duration-200"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 19V5M5 12l7-7 7 7"/>
-                </svg>
-              </button>
             </div>
-          </div>
+
+            {studioMode === "live" ? (
+              <LiveVoicePanel liveSupported={liveSupported} />
+            ) : (
+              <>
+                {/* Message Feed */}
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 sm:pr-2">
+                  {messages.map((msg, idx) => (
+                    <motion.div
+                      key={idx}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className={`flex flex-col ${
+                        msg.role === "user" ? "items-end" : "items-start"
+                      }`}
+                    >
+                      {msg.role === "model" && (msg.agentLabel || (msg.tools && msg.tools.length > 0)) && (
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1.5 px-1">
+                          {msg.agentLabel && (
+                            <span className="rounded-full bg-brand-primary/12 border border-brand-primary/25 px-2.5 py-0.5 text-[10px] font-bold text-brand-primary">
+                              {msg.agentLabel}
+                            </span>
+                          )}
+                          {msg.tools?.map((t, ti) => (
+                            <span
+                              key={`${t.name}-${ti}`}
+                              title={t.summary}
+                              className="rounded-full bg-surface-container border border-outline px-2 py-0.5 text-[10px] font-mono text-brand-muted"
+                            >
+                              {t.name}()
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div
+                        className={`max-w-[90%] md:max-w-[78%] rounded-3xl px-4 sm:px-5 py-3.5 text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap break-words ${
+                          msg.role === "user"
+                            ? "gemini-gradient-bg text-white rounded-tr-md shadow-sm font-medium"
+                            : "bg-surface-container border border-outline text-foreground rounded-tl-md shadow-sm"
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                    </motion.div>
+                  ))}
+
+                  {isLoading && (
+                    <div className="flex items-center gap-3 px-1">
+                      <div className="flex items-center gap-1.5 rounded-full bg-surface-container border border-outline px-4 py-2.5">
+                        {[0, 1, 2].map((i) => (
+                          <motion.span
+                            key={i}
+                            className="w-2 h-2 rounded-full bg-brand-primary"
+                            animate={{ y: [0, -4, 0], opacity: [0.4, 1, 0.4] }}
+                            transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-xs font-medium text-brand-muted">
+                        Gemini ADK agent processing...
+                      </span>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Quick Starter Chips on fresh chat */}
+                {messages.length <= 1 && (
+                  <div className="flex flex-wrap gap-2 py-2.5 shrink-0">
+                    {QUICK_PROMPTS.map((q) => (
+                      <button
+                        key={q.label}
+                        type="button"
+                        onClick={() => sendMessage(q.prompt)}
+                        className="rounded-full bg-surface-container hover:bg-surface-high border border-outline px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors"
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Composer */}
+                <div className="mt-2 shrink-0 flex items-center gap-2 rounded-full bg-surface-container border border-outline p-1.5 pl-4 focus-within:border-brand-primary transition-colors">
+                  <input
+                    type="text"
+                    ref={messageInputRef}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) =>
+                      e.key === "Enter" && !e.nativeEvent.isComposing && sendMessage()
+                    }
+                    enterKeyHint="send"
+                    autoComplete="off"
+                    aria-label="Message Doctor Bank AI"
+                    placeholder="Ask about bank rates, EMI affordability, or your uploaded PDF form..."
+                    className="flex-1 min-w-0 bg-transparent text-sm sm:text-[15px] text-foreground placeholder:text-brand-muted outline-none py-2"
+                    disabled={isLoading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => sendMessage()}
+                    disabled={isLoading || !inputText.trim()}
+                    aria-label="Send message"
+                    className="w-10 h-10 rounded-full gemini-gradient-bg text-white flex items-center justify-center shrink-0 disabled:opacity-40 hover:opacity-95 touch-target"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 19V5M5 12l7-7 7 7" />
+                    </svg>
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       </div>
     </>
@@ -363,7 +567,13 @@ function ChatMainLogic() {
 
 export default function ChatPage() {
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-white flex items-center justify-center">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-dvh bg-surface flex items-center justify-center text-brand-muted">
+          Loading Doctor Bank AI Studio...
+        </div>
+      }
+    >
       <ChatMainLogic />
     </Suspense>
   );

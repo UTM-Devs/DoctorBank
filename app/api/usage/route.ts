@@ -2,11 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import prisma from "@/lib/db";
 import { authOptions } from "../auth/[...nextauth]/route";
-import { FREE_CHAT_LIMIT, FREE_MESSAGE_LIMIT, isProUser } from "@/lib/plans";
 
-// Returns the current user's plan and how much of the Free allowance they have used.
-// GET /api/usage            -> account level (chats used)
-// GET /api/usage?id=<chat>  -> also counts the messages sent in that chat
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
@@ -15,8 +11,6 @@ export async function GET(req: Request) {
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-    const isPro = isProUser(user);
 
     const chatId = new URL(req.url).searchParams.get("id");
     let messagesUsed = 0;
@@ -27,19 +21,17 @@ export async function GET(req: Request) {
       });
       if (application && Array.isArray(application.chatHistory)) {
         messagesUsed = application.chatHistory.filter(
-          (m) => !!m && typeof m === "object" && (m as { role?: unknown }).role === "user"
+          (m: unknown) => !!m && typeof m === "object" && (m as { role?: unknown }).role === "user"
         ).length;
       }
     }
 
     return NextResponse.json(
       {
-        plan: isPro ? "PRO" : "FREE",
+        plan: "GEMINI_STUDIO",
         chatsUsed: user.chatsStarted,
-        chatsLimit: FREE_CHAT_LIMIT,
         messagesUsed,
-        messagesLimit: FREE_MESSAGE_LIMIT,
-        renewsAt: isPro ? user.planRenewsAt : null,
+        unlimited: true,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

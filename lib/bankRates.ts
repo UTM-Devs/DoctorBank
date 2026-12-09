@@ -41,5 +41,5 @@ export function buildRatesContext(): string {
       .filter(Boolean)
       .join("\n    ")
   );
-  return `Doctor Bank curated Sri Lankan bank data (LKR, interest % per year, last updated ${RATES_LAST_UPDATED}):\n${rows.join("\n")}`;
+  return `Doctor Bank AI curated Sri Lankan bank data (LKR, interest % per year, last updated ${RATES_LAST_UPDATED}):\n${rows.join("\n")}`;
 }
